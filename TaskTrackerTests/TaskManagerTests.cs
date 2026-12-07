@@ -17,7 +17,19 @@ public class TaskManagerTests
         // Assert
         var tasks = manager.GetAllTasks();
         Assert.Single(tasks);
-        Assert.Equal("Buy milk", tasks[0]);
+        Assert.Equal("Buy milk", tasks[0].Title);
+    }
+
+    [Fact]
+    public void AddTask_NewTask_IsPending()
+    {
+        var manager = new TaskManager();
+
+        manager.AddTask("  Buy milk  ");
+
+        var task = Assert.Single(manager.GetAllTasks());
+        Assert.Equal("Buy milk", task.Title);
+        Assert.False(task.IsCompleted);
     }
 
     [Fact]
@@ -64,9 +76,9 @@ public class TaskManagerTests
 
         // Assert
         Assert.Equal(3, tasks.Count);
-        Assert.Equal("A", tasks[0]);
-        Assert.Equal("B", tasks[1]);
-        Assert.Equal("C", tasks[2]);
+        Assert.Equal("A", tasks[0].Title);
+        Assert.Equal("B", tasks[1].Title);
+        Assert.Equal("C", tasks[2].Title);
     }
 
     [Fact]
@@ -82,7 +94,7 @@ public class TaskManagerTests
 
         // Assert
         Assert.Single(before);
-        Assert.Equal("A", before[0]);
+        Assert.Equal("A", before[0].Title);
         Assert.Equal(2, manager.GetAllTasks().Count);
     }
 
@@ -118,7 +130,7 @@ public class TaskManagerTests
         Assert.Equal(5, tasks.Count);
         for (int i = 0; i < expectedTasks.Length; i++)
         {
-            Assert.Equal(expectedTasks[i], tasks[i]);
+            Assert.Equal(expectedTasks[i], tasks[i].Title);
         }
     }
 
@@ -133,7 +145,118 @@ public class TaskManagerTests
 
         // Assert
         var tasks = manager.GetAllTasks();
-        Assert.Equal("Task with spaces", tasks[0]);
+        Assert.Equal("Task with spaces", tasks[0].Title);
         Assert.Equal("Task with spaces", storedTitle);
+    }
+
+    private static TaskManager CreateManagerWith(params string[] titles)
+    {
+        var manager = new TaskManager();
+        foreach (var title in titles)
+        {
+            manager.AddTask(title);
+        }
+
+        return manager;
+    }
+
+    [Fact]
+    public void CompleteTask_ValidNumber_MarksTaskCompleted()
+    {
+        var manager = CreateManagerWith("A", "B");
+
+        var result = manager.CompleteTask(2);
+
+        Assert.Equal(new TaskItem("B", true), result);
+        Assert.True(manager.GetAllTasks()[1].IsCompleted);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void CompleteTask_FirstAndLastTask_MarkTheRightOne(int number)
+    {
+        var manager = CreateManagerWith("A", "B", "C");
+
+        manager.CompleteTask(number);
+
+        var tasks = manager.GetAllTasks();
+        for (int i = 0; i < tasks.Count; i++)
+        {
+            Assert.Equal(i == number - 1, tasks[i].IsCompleted);
+        }
+    }
+
+    [Fact]
+    public void CompleteTask_KeepsTaskInListAndOrder()
+    {
+        var manager = CreateManagerWith("A", "B", "C");
+
+        manager.CompleteTask(2);
+
+        Assert.Equal(new[] { "A", "B", "C" }, manager.GetAllTasks().Select(t => t.Title));
+    }
+
+    [Fact]
+    public void CompleteTask_DoesNotAffectOtherTasks()
+    {
+        var manager = CreateManagerWith("A", "B", "C");
+
+        manager.CompleteTask(2);
+
+        var tasks = manager.GetAllTasks();
+        Assert.False(tasks[0].IsCompleted);
+        Assert.True(tasks[1].IsCompleted);
+        Assert.False(tasks[2].IsCompleted);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void CompleteTask_NumberZeroNegativeOrTooLarge_Throws(int number)
+    {
+        var manager = CreateManagerWith("A", "B");
+
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => manager.CompleteTask(number));
+
+        Assert.Equal("taskNumber", ex.ParamName);
+        Assert.Contains("Task number must be between 1 and 2.", ex.Message);
+        Assert.DoesNotContain("Actual value", ex.Message);
+        Assert.All(manager.GetAllTasks(), t => Assert.False(t.IsCompleted));
+    }
+
+    [Fact]
+    public void CompleteTask_EmptyList_Throws()
+    {
+        var manager = new TaskManager();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => manager.CompleteTask(1));
+    }
+
+    [Fact]
+    public void CompleteTask_AlreadyCompleted_Throws()
+    {
+        var manager = CreateManagerWith("A", "B");
+        manager.CompleteTask(1);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => manager.CompleteTask(1));
+
+        Assert.Equal("Task is already completed.", ex.Message);
+        var tasks = manager.GetAllTasks();
+        Assert.True(tasks[0].IsCompleted);
+        Assert.False(tasks[1].IsCompleted);
+    }
+
+    [Fact]
+    public void CompleteTask_EarlierSnapshot_RemainsPending()
+    {
+        var manager = CreateManagerWith("A");
+        var before = manager.GetAllTasks();
+
+        manager.CompleteTask(1);
+
+        Assert.False(before[0].IsCompleted);
+        Assert.True(manager.GetAllTasks()[0].IsCompleted);
     }
 }

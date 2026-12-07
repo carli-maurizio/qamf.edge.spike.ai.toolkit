@@ -2,7 +2,7 @@ namespace TaskTracker;
 
 public class TaskFormatter
 {
-    public string Format(IReadOnlyList<string> tasks)
+    public string Format(IReadOnlyList<TaskItem> tasks)
     {
         if (tasks.Count == 0)
         {
@@ -16,7 +16,8 @@ public class TaskFormatter
 
         for (int i = 0; i < tasks.Count; i++)
         {
-            lines.Add($"  {i + 1}. {tasks[i]}");
+            var marker = tasks[i].IsCompleted ? "[x]" : "[ ]";
+            lines.Add($"  {i + 1}. {marker} {tasks[i].Title}");
         }
 
         return string.Join(Environment.NewLine, lines);

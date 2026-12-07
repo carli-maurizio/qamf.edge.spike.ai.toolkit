@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TaskTracker;
 
 public class ConsoleApplication
@@ -27,7 +29,7 @@ public class ConsoleApplication
     // Returns false when the application should terminate (option 3 or end of input).
     private bool ProcessNextInteraction()
     {
-        _output.WriteLine("\n1) Add  2) Display  3) Exit");
+        _output.WriteLine("\n1) Add  2) Display  3) Exit  4) Complete");
         _output.Write("Choose an option: ");
         var choice = _input.ReadLine();
 
@@ -41,6 +43,9 @@ public class ConsoleApplication
                 break;
             case "2":
                 DisplayTasks();
+                break;
+            case "4":
+                CompleteTask();
                 break;
             default:
                 ShowInvalidChoice();
@@ -72,8 +77,41 @@ public class ConsoleApplication
         _output.WriteLine("\n" + formatted);
     }
 
+    private void CompleteTask()
+    {
+        DisplayTasks();
+        if (_manager.GetAllTasks().Count == 0)
+        {
+            return;
+        }
+
+        _output.Write("Enter task number to complete: ");
+        var line = _input.ReadLine();
+
+        if (!int.TryParse(line?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+        {
+            _output.WriteLine("Error: Please enter a valid task number.");
+            return;
+        }
+
+        try
+        {
+            var completed = _manager.CompleteTask(number);
+            _output.WriteLine($"Task completed: {completed.Title}");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // Exception.Message appends "(Parameter '...')", so the user-facing text is built here.
+            _output.WriteLine($"Error: Task number must be between 1 and {_manager.GetAllTasks().Count}.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            _output.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
     private void ShowInvalidChoice()
     {
-        _output.WriteLine("Invalid choice. Please enter 1, 2, or 3.");
+        _output.WriteLine("Invalid choice. Please enter 1, 2, 3, or 4.");
     }
 }

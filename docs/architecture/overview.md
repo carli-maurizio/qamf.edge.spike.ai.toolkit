@@ -5,9 +5,9 @@ Describes the code as it exists today. **[Fact]** = directly observable in sourc
 ## 1. Purpose and scope
 
 - **[Fact]** A .NET 10 (`net10.0`) console application for managing an in-memory list of tasks. Nullable reference types and implicit usings are enabled ([TaskTracker.csproj](../../TaskTracker.csproj)).
-- **[Fact]** Supported operations: add a task, display all tasks, exit.
-- **[Fact]** Not present: persistence, task identifiers, task completion/removal, configuration, logging, external dependencies. A task is a plain `string` title.
-- **[Fact]** `docs/plans/complete-task.md` is an unimplemented plan; it does not describe current behavior.
+- **[Fact]** Supported operations: add a task, display all tasks, complete a task, exit.
+- **[Fact]** Not present: persistence, task identifiers, task removal/un-completion, configuration, logging, external dependencies. A task is a `TaskItem` (title + completion flag).
+- **[Fact]** Completed tasks stay in the list and are shown with a `[x]` marker (pending: `[ ]`). Tasks are selected by their 1-based position in the displayed list.
 
 ## 2. Components
 
@@ -16,9 +16,10 @@ All production types are in the single namespace `TaskTracker`, in one project, 
 | Component | File | Responsibility |
 |---|---|---|
 | Entry point | [Program.cs](../../Program.cs) | Top-level statements: construct `TaskManager`, `TaskFormatter`, `ConsoleApplication` (with `Console.In`/`Console.Out`) and call `Run()`. |
-| `ConsoleApplication` | [ConsoleApplication.cs](../../ConsoleApplication.cs) | Menu loop, reading input, dispatching choices, writing all prompts/messages, mapping `ArgumentException` to an `Error:` line. |
-| `TaskManager` | [TaskManager.cs](../../TaskManager.cs) | Owns the task collection; validates and normalizes (trims) titles on add; returns a snapshot of tasks. |
-| `TaskFormatter` | [TaskFormatter.cs](../../TaskFormatter.cs) | Pure conversion of a task list into display text (empty message, count header, numbered lines). |
+| `TaskItem` | [TaskItem.cs](../../TaskItem.cs) | Immutable record `TaskItem(string Title, bool IsCompleted)`; the shared task type. |
+| `ConsoleApplication` | [ConsoleApplication.cs](../../ConsoleApplication.cs) | Menu loop, reading input, dispatching choices, parsing the task number, writing all prompts/messages, mapping `ArgumentException` (add) and `ArgumentOutOfRangeException`/`InvalidOperationException` (complete) to an `Error:` line. |
+| `TaskManager` | [TaskManager.cs](../../TaskManager.cs) | Owns the task collection; validates and normalizes (trims) titles on add; completes tasks by 1-based number; returns a snapshot of tasks. |
+| `TaskFormatter` | [TaskFormatter.cs](../../TaskFormatter.cs) | Pure conversion of a task list into display text (empty message, count header, numbered lines with `[ ]`/`[x]` status marker). |
 
 Tests ([TaskTrackerTests/](../../TaskTrackerTests)): xUnit project with one test class per production class; references the main project.
 
@@ -31,8 +32,8 @@ Program ──> ConsoleApplication ──> TaskManager
 ```
 
 - **[Fact]** `ConsoleApplication` depends on the concrete `TaskManager` and `TaskFormatter` classes (no interfaces) and on `TextReader`/`TextWriter` abstractions.
-- **[Fact]** `TaskManager` and `TaskFormatter` depend on nothing in the project and do no I/O. They do not know about `ConsoleApplication` or each other.
-- **[Fact]** The formatter consumes `IReadOnlyList<string>`; the manager exposes that type. The coupling between them exists only through that BCL type, mediated by `ConsoleApplication`.
+- **[Fact]** `TaskManager` and `TaskFormatter` depend only on `TaskItem` (no I/O, no console types). They do not know about `ConsoleApplication` or each other.
+- **[Fact]** The formatter consumes `IReadOnlyList<TaskItem>`; the manager exposes that type. The coupling between them is the shared `TaskItem` record, mediated by `ConsoleApplication`.
 - **[Fact]** Only `Program.cs` references `Console`. All other code writes/reads via injected `TextWriter`/`TextReader`.
 - **[Fact]** Boundaries are namespace/class-level only; there are no separate assemblies or enforcement tests for dependency direction. The test project is excluded from the main compile via `<Compile Remove="TaskTrackerTests/**/*.cs" />`.
 - **[Inferred]** Intent: keep domain state/rules (`TaskManager`) and presentation text (`TaskFormatter`) free of I/O, with `ConsoleApplication` as the only orchestrating layer.
@@ -41,19 +42,20 @@ Program ──> ConsoleApplication ──> TaskManager
 
 1. **Startup/composition** – `Program.cs` wires objects and calls `Run()`; it contains no workflow logic.
 2. **Loop** – `Run()` repeats `ProcessNextInteraction()` until it returns `false`, then writes `Goodbye.` once.
-3. **One interaction** – print menu (`1) Add  2) Display  3) Exit`), read a line, then:
+3. **One interaction** – print menu (`1) Add  2) Display  3) Exit  4) Complete`), read a line, then:
    - `"1"` → prompt for title, call `TaskManager.AddTask`, print `Task added: <trimmed title>`; on `ArgumentException` print `Error: <message>`; loop continues.
    - `"2"` → `TaskFormatter.Format(TaskManager.GetAllTasks())`, print result.
    - `"3"` or `null` (end of input) → return `false`.
-   - anything else → print invalid-choice message; loop continues.
-4. **Termination** – by exit option or end of input at the menu. End of input at the title prompt is treated as an empty title (error shown), and the loop then ends at the next menu read. Exit returns normally; no exit codes or process-level handling.
+   - `"4"` → display the list (as option 2); if empty, return to the menu without prompting. Otherwise prompt `Enter task number to complete: `, parse the trimmed line as digits only (invariant culture); on failure (including end of input) print `Error: Please enter a valid task number.`. Otherwise call `TaskManager.CompleteTask` and print `Task completed: <title>`; on `ArgumentOutOfRangeException` or `InvalidOperationException` (already completed) print `Error: <message>`. Loop continues.
+   - anything else → print invalid-choice message (`1, 2, 3, or 4`); loop continues.
+4. **Termination** – by exit option or end of input at the menu. End of input at the title prompt is treated as an empty title (error shown), and at the task-number prompt as an invalid number (error shown); the loop then ends at the next menu read. Exit returns normally; no exit codes or process-level handling.
 
 ## 5. Domain state ownership
 
-- **[Fact]** The only state is `TaskManager._tasks` (`List<string>`), private and mutated only by `AddTask`.
-- **[Fact]** `GetAllTasks()` returns a copy (`ToArray()`), so callers cannot mutate internal state; later additions do not affect earlier snapshots.
+- **[Fact]** The only state is `TaskManager._tasks` (`List<TaskItem>`), private and mutated only by `AddTask` (appends a pending item) and `CompleteTask` (replaces the item at the index with a completed copy).
+- **[Fact]** `GetAllTasks()` returns a copy (`ToArray()`) of immutable records, so callers cannot mutate internal state; later additions or completions do not affect earlier snapshots.
 - **[Fact]** Insertion order is preserved; duplicates are allowed; no size limit.
-- **[Fact]** Business rules live in `TaskManager`: null/empty/whitespace titles are rejected with `ArgumentException`; stored titles are trimmed.
+- **[Fact]** Business rules live in `TaskManager`: null/empty/whitespace titles are rejected with `ArgumentException`; stored titles are trimmed; a task number outside `1..Count` throws `ArgumentOutOfRangeException`; completing an already completed task throws `InvalidOperationException`; a failed call leaves state unchanged.
 - **[Fact]** `ConsoleApplication` and `TaskFormatter` hold no task state. State lifetime is the process; one `TaskManager` instance is created in `Program.cs`.
 - **[Fact]** Not thread-safe; no synchronization.
 
