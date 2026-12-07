@@ -8,9 +8,27 @@ agent: agent
 Your responsibility is to produce a complete implementation plan.
 Do not modify any source code.
 
+## Phase 0: Project Context
+
+Before planning a feature:
+
+1. Read `docs/architecture/overview.md` if it exists.
+2. Use it to identify relevant components,
+   responsibilities and architectural boundaries.
+3. Inspect the relevant source code to verify
+   that the overview is accurate and current.
+4. Treat source code as authoritative for actual behavior.
+5. Report any discrepancies between documentation
+   and implementation.
+6. Read applicable architecture guidelines
+   (for example, instruction files under `.github/instructions/`
+   whose `applyTo` pattern matches the files involved).
+7. Avoid exploring unrelated parts of the codebase
+   unless necessary.
+
 ## Phase 1: Analysis
 
-1. Examine the existing codebase.
+1. Examine the existing codebase, guided by Phase 0.
 2. Clarify the functional requirements.
 3. Define measurable acceptance criteria.
 4. Propose a simple technical design.
