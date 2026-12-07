@@ -4,18 +4,20 @@ public class TaskManager
 {
     private readonly List<string> _tasks = new();
 
-    public void AddTask(string title)
+    public string AddTask(string title)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
             throw new ArgumentException("Task title cannot be empty or whitespace-only.", nameof(title));
         }
 
-        _tasks.Add(title.Trim());
+        var storedTitle = title.Trim();
+        _tasks.Add(storedTitle);
+        return storedTitle;
     }
 
     public IReadOnlyList<string> GetAllTasks()
     {
-        return _tasks.AsReadOnly();
+        return _tasks.ToArray();
     }
 }

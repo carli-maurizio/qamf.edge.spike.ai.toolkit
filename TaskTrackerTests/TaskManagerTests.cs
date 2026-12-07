@@ -75,16 +75,15 @@ public class TaskManagerTests
         // Arrange
         var manager = new TaskManager();
         manager.AddTask("A");
+        var before = manager.GetAllTasks();
 
         // Act
-        var tasks = manager.GetAllTasks();
-        var taskList = tasks as List<string>;
-        taskList?.Add("B");
+        manager.AddTask("B");
 
         // Assert
-        var refreshed = manager.GetAllTasks();
-        Assert.Single(refreshed);
-        Assert.Equal("A", refreshed[0]);
+        Assert.Single(before);
+        Assert.Equal("A", before[0]);
+        Assert.Equal(2, manager.GetAllTasks().Count);
     }
 
     [Fact]
@@ -130,10 +129,11 @@ public class TaskManagerTests
         var manager = new TaskManager();
 
         // Act
-        manager.AddTask("  Task with spaces  ");
+        var storedTitle = manager.AddTask("  Task with spaces  ");
 
         // Assert
         var tasks = manager.GetAllTasks();
         Assert.Equal("Task with spaces", tasks[0]);
+        Assert.Equal("Task with spaces", storedTitle);
     }
 }
